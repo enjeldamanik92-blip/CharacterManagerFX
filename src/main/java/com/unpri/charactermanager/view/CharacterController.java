@@ -13,6 +13,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.VBox;
 
 /**
@@ -20,11 +22,17 @@ import javafx.scene.layout.VBox;
  */
 public class CharacterController {
 
+    private static final int MAX_NAME_LENGTH = 20;
+    private static final String FILTER_ALL = "Semua";
+
+    @FXML private ComboBox<String> filterCombo;
     @FXML private Label countLabel;
+    @FXML private Label nameCounter;
     @FXML private TextField nameField;
     @FXML private ComboBox<CharacterType> typeCombo;
     @FXML private Spinner<Integer> levelSpinner;
     @FXML private Label messageLabel;
+    @FXML private Button saveButton;
     @FXML private Button resetButton;
     @FXML private VBox cardsBox;
     @FXML private Label statusLabel;
@@ -37,9 +45,20 @@ public class CharacterController {
         typeCombo.getItems().setAll(CharacterType.values());
         typeCombo.getSelectionModel().selectFirst();
 
+        if (filterCombo != null) {
+            filterCombo.getItems().add(FILTER_ALL);
+            for (CharacterType type : CharacterType.values()) {
+                filterCombo.getItems().add(type.name());
+            }
+            filterCombo.getSelectionModel().select(FILTER_ALL);
+        }
+
         levelSpinner.setValueFactory(
                 new SpinnerValueFactory.IntegerSpinnerValueFactory(0, 999, 1));
         levelSpinner.setEditable(true);
+
+        nameField.textProperty().addListener((obs, oldVal, newVal) -> updateNameState(newVal));
+        updateNameState(nameField.getText());
 
         clearMessage();
         refreshList();
@@ -49,6 +68,21 @@ public class CharacterController {
     public void setManager(CharacterManager manager) {
         this.manager = manager;
         refreshList();
+    }
+
+    /** Dipanggil dari onAction="#handleFilter" pada filterCombo. */
+    @FXML
+    private void handleFilter() {
+        refreshList();
+    }
+
+    /** Dipanggil dari onKeyPressed="#handleNameKey" pada nameField. */
+    @FXML
+    private void handleNameKey(KeyEvent event) {
+        if (event != null && event.getCode() == KeyCode.ESCAPE) {
+            handleReset();
+            event.consume();
+        }
     }
 
     /** Dipanggil dari onAction="#handleSave" pada nameField atau tombol Simpan. */
@@ -117,12 +151,30 @@ public class CharacterController {
         }
     }
 
+    private void updateNameState(String rawText) {
+        String text = rawText == null ? "" : rawText;
+        int length = text.length();
+
+        if (nameCounter != null) {
+            nameCounter.setText(length + "/" + MAX_NAME_LENGTH);
+            if (length > MAX_NAME_LENGTH) {
+                nameCounter.setStyle("-fx-text-fill: #d63031; -fx-font-weight: bold;");
+            } else {
+                nameCounter.setStyle("-fx-text-fill: #636e72;");
+            }
+        }
+
+        if (saveButton != null) {
+            saveButton.setDisable(text.trim().isEmpty());
+        }
+    }
+
     /** Memeriksa bentuk dasar nama dan keunikannya di Model; mengembalikan null jika valid. */
     private String validateName(String name) {
         if (name.isEmpty()) {
             return "Nama wajib diisi";
         }
-        if (name.length() < 3 || name.length() > 20) {
+        if (name.length() < 3 || name.length() > MAX_NAME_LENGTH) {
             return "Nama harus 3-20 karakter";
         }
         if (!name.matches("[A-Za-z ]+")) {
@@ -149,14 +201,30 @@ public class CharacterController {
         }
 
         List<Character> characters = manager.getAllCharacters();
-        if (characters == null || characters.isEmpty()) {
-            cardsBox.getChildren().add(createEmptyLabel("Belum ada karakter tersimpan"));
-        } else {
+        String selectedFilter = (filterCombo != null && filterCombo.getValue() != null)
+                ? filterCombo.getValue()
+                : FILTER_ALL;
+
+        int shownCount = 0;
+        if (characters != null) {
             for (Character c : characters) {
-                if (c != null) {
+                if (c == null) {
+                    continue;
+                }
+                boolean matchesRole = FILTER_ALL.equals(selectedFilter)
+                        || (c.getType() != null && c.getType().name().equals(selectedFilter));
+                if (matchesRole) {
                     cardsBox.getChildren().add(createCard(c));
+                    shownCount++;
                 }
             }
+        }
+
+        if (shownCount == 0) {
+            String emptyText = FILTER_ALL.equals(selectedFilter)
+                    ? "Belum ada karakter tersimpan"
+                    : "Tidak ada karakter untuk role " + selectedFilter;
+            cardsBox.getChildren().add(createEmptyLabel(emptyText));
         }
 
         int total = manager.getTotalCharacters();
@@ -207,6 +275,7 @@ public class CharacterController {
         if (levelSpinner.getEditor() != null) {
             levelSpinner.getEditor().setText("1");
         }
+        updateNameState("");
     }
 
     private void showError(String text, Control source) {

@@ -5,7 +5,8 @@ import java.util.ArrayList;
 public class CharacterManager {
 
     public static final int MAX_CHARACTERS = 20;
-    private ArrayList<Character> characterList;
+    public static final int MAX_NAME_LENGTH = Character.MAX_NAME_LENGTH;
+    private final ArrayList<Character> characterList;
 
     public CharacterManager() {
         characterList = new ArrayList<>();
@@ -13,6 +14,14 @@ public class CharacterManager {
 
     public boolean isFull() {
         return characterList.size() >= MAX_CHARACTERS;
+    }
+
+    public boolean isEmpty() {
+        return characterList.isEmpty();
+    }
+
+    public int getRemainingCapacity() {
+        return Math.max(0, MAX_CHARACTERS - characterList.size());
     }
 
     public void addCharacter(Character character) {
@@ -35,7 +44,7 @@ public class CharacterManager {
             return false;
         }
         String target = name.trim();
-        for (Character c : getAllCharacters()) {
+        for (Character c : characterList) {
             if (c.getName() != null && c.getName().equalsIgnoreCase(target)) {
                 return true;
             }
@@ -47,19 +56,25 @@ public class CharacterManager {
         if (name == null) {
             return null;
         }
+        String target = name.trim();
         for (Character c : characterList) {
-            if (c.getName() != null && c.getName().equalsIgnoreCase(name)) {
+            if (c.getName() != null && c.getName().equalsIgnoreCase(target)) {
                 return c;
             }
         }
         return null;
     }
 
-    public void removeCharacter(String name) {
+    public boolean removeCharacter(String name) {
         Character target = findByName(name);
         if (target != null) {
-            characterList.remove(target);
+            return characterList.remove(target);
         }
+        return false;
+    }
+
+    public void clearAll() {
+        characterList.clear();
     }
 
     public int getTotalCharacters() {
