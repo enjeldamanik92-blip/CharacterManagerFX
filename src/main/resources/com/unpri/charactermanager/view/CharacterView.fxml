@@ -25,6 +25,7 @@
                 <Region HBox.hgrow="ALWAYS" />
                 <Label text="Filter role:" />
                 <ComboBox fx:id="filterCombo" onAction="#handleFilter" />
+                <Button fx:id="sortButton" onAction="#handleSort" text="Urut ATK" />
                 <Label fx:id="countLabel" text=" " />
             </children>
         </HBox>
@@ -55,6 +56,7 @@
                         <Button fx:id="resetButton" HBox.hgrow="ALWAYS" maxWidth="Infinity" onAction="#handleReset" text="Reset" />
                     </children>
                 </HBox>
+                <Button fx:id="deleteButton" disable="true" maxWidth="Infinity" onAction="#handleDelete" text="Hapus Terpilih" />
             </children>
         </VBox>
     </left>
