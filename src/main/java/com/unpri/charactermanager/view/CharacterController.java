@@ -3,6 +3,7 @@ package com.unpri.charactermanager.view;
 import com.unpri.charactermanager.model.Character;
 import com.unpri.charactermanager.model.CharacterManager;
 import com.unpri.charactermanager.model.CharacterType;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import javafx.beans.value.ChangeListener;
@@ -25,6 +26,7 @@ import javafx.scene.layout.VBox;
 public class CharacterController {
 
     private static final int MAX_NAME_LENGTH = 20;
+    private static final String FILTER_ALL = "Semua";
 
     private static final String STYLE_CARD_NORMAL =
             "-fx-background-color: #dfe6e9; -fx-background-radius: 6; -fx-padding: 8 12; -fx-cursor: hand;";
@@ -33,6 +35,7 @@ public class CharacterController {
     private static final String STYLE_CARD_SELECTED =
             "-fx-background-color: #74b9ff; -fx-background-radius: 6; -fx-padding: 8 12; -fx-border-color: #0984e3; -fx-border-width: 1.5; -fx-border-radius: 6; -fx-cursor: hand;";
 
+    @FXML private ComboBox<String> filterCombo;
     @FXML private Label countLabel;
     @FXML private Label nameCounter;
     @FXML private TextField nameField;
@@ -60,6 +63,15 @@ public class CharacterController {
             typeCombo.getSelectionModel().selectFirst();
         }
 
+        if (filterCombo != null) {
+            filterCombo.getItems().clear();
+            filterCombo.getItems().add(FILTER_ALL);
+            for (CharacterType type : CharacterType.values()) {
+                filterCombo.getItems().add(type.name());
+            }
+            filterCombo.getSelectionModel().select(FILTER_ALL);
+        }
+
         if (levelSpinner != null) {
             levelSpinner.setValueFactory(
                     new SpinnerValueFactory.IntegerSpinnerValueFactory(0, 999, 1));
@@ -82,6 +94,19 @@ public class CharacterController {
         this.manager = manager;
         selectedCharacter = null;
         selectedCard = null;
+        refreshList();
+    }
+
+    @FXML
+    private void handleFilter() {
+        if (filterCombo == null) {
+            refreshList();
+            return;
+        }
+        String selected = filterCombo.getValue();
+        if (selected == null || selected.isBlank()) {
+            filterCombo.getSelectionModel().select(FILTER_ALL);
+        }
         refreshList();
     }
 
@@ -213,15 +238,21 @@ public class CharacterController {
 
         if (manager == null) {
             cardsBox.getChildren().add(createEmptyLabel("Belum ada karakter tersimpan"));
-            setSummaryText(0, "Menunggu Model");
+            setSummaryText(0, 0, "Menunggu Model");
             return;
         }
 
-        List<Character> characters = manager.getAllCharacters();
-        if (characters == null || characters.isEmpty()) {
-            cardsBox.getChildren().add(createEmptyLabel("Belum ada karakter tersimpan"));
+        int total = manager.getTotalCharacters();
+        List<Character> displayed = getFilteredCharacters();
+
+        if (displayed.isEmpty()) {
+            String filterValue = getSelectedFilterValue();
+            String emptyText = FILTER_ALL.equals(filterValue)
+                    ? "Belum ada karakter tersimpan"
+                    : "Tidak ada karakter untuk role " + filterValue;
+            cardsBox.getChildren().add(createEmptyLabel(emptyText));
         } else {
-            for (Character c : characters) {
+            for (Character c : displayed) {
                 if (c != null) {
                     Label card = createCard(c);
                     if (isSameCharacter(c, selectedCharacter)) {
@@ -234,7 +265,32 @@ public class CharacterController {
             }
         }
 
-        setSummaryText(manager.getTotalCharacters(), "Siap");
+        setSummaryText(displayed.size(), total, "Siap");
+    }
+
+    private List<Character> getFilteredCharacters() {
+        if (manager == null) {
+            return List.of();
+        }
+        String selected = getSelectedFilterValue();
+        if (FILTER_ALL.equals(selected)) {
+            return manager.getAllCharacters();
+        }
+
+        try {
+            CharacterType type = CharacterType.valueOf(selected);
+            ArrayList<Character> byType = manager.findByType(type);
+            return byType == null ? List.of() : byType;
+        } catch (IllegalArgumentException ex) {
+            return manager.getAllCharacters();
+        }
+    }
+
+    private String getSelectedFilterValue() {
+        if (filterCombo == null || filterCombo.getValue() == null || filterCombo.getValue().isBlank()) {
+            return FILTER_ALL;
+        }
+        return filterCombo.getValue();
     }
 
     private Label createEmptyLabel(String text) {
@@ -243,12 +299,12 @@ public class CharacterController {
         return empty;
     }
 
-    private void setSummaryText(int total, String stateText) {
+    private void setSummaryText(int shown, int total, String stateText) {
         double avgLevel = (manager != null) ? manager.getAverageLevel() : 0.0;
         String avgFormatted = String.format(Locale.US, "%.1f", avgLevel);
 
         if (countLabel != null) {
-            countLabel.setText(total + " karakter");
+            countLabel.setText(shown + " dari " + total);
         }
         if (statusLabel != null) {
             statusLabel.setText("Total: " + total + " karakter  |  Rata-rata Lv: " + avgFormatted + "  |  " + stateText);
@@ -279,23 +335,43 @@ public class CharacterController {
         });
 
         card.setOnMouseClicked(event -> {
+            if (event.getClickCount() == 2) {
+                selectCard(card, c);
+                if (nameField != null) {
+                    nameField.setText(c.getName());
+                    nameField.positionCaret(c.getName().length());
+                    nameField.requestFocus();
+                }
+                if (manager != null) {
+                    setSummaryText(getFilteredCharacters().size(), manager.getTotalCharacters(),
+                            "Disalin ke form: " + c.getName());
+                }
+                return;
+            }
+
             if (card == selectedCard) {
                 clearSelection();
-                if (statusLabel != null && manager != null) {
-                    setSummaryText(manager.getTotalCharacters(), "Pilihan dibatalkan");
+                if (manager != null) {
+                    setSummaryText(getFilteredCharacters().size(), manager.getTotalCharacters(), "Pilihan dibatalkan");
                 }
             } else {
-                clearSelection();
-                selectedCard = card;
-                selectedCharacter = c;
-                card.setStyle(STYLE_CARD_SELECTED);
-                if (statusLabel != null && manager != null) {
-                    setSummaryText(manager.getTotalCharacters(), "Dipilih: " + c.getName());
+                selectCard(card, c);
+                if (manager != null) {
+                    setSummaryText(getFilteredCharacters().size(), manager.getTotalCharacters(), "Dipilih: " + c.getName());
                 }
             }
         });
 
         return card;
+    }
+
+    private void selectCard(Label card, Character c) {
+        clearSelection();
+        selectedCard = card;
+        selectedCharacter = c;
+        if (card != null) {
+            card.setStyle(STYLE_CARD_SELECTED);
+        }
     }
 
     private void clearSelection() {
