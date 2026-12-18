@@ -4,6 +4,7 @@ import com.unpri.charactermanager.model.Character;
 import com.unpri.charactermanager.model.CharacterManager;
 import com.unpri.charactermanager.model.CharacterType;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import javafx.beans.value.ChangeListener;
@@ -19,10 +20,6 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.VBox;
 
-/**
- * Controller untuk CharacterView.fxml: mengatur event UI dan delegasi ke Model
- * tanpa menaruh aturan bisnis di View.
- */
 public class CharacterController {
 
     private static final int MAX_NAME_LENGTH = 20;
@@ -36,6 +33,7 @@ public class CharacterController {
             "-fx-background-color: #74b9ff; -fx-background-radius: 6; -fx-padding: 8 12; -fx-border-color: #0984e3; -fx-border-width: 1.5; -fx-border-radius: 6; -fx-cursor: hand;";
 
     @FXML private ComboBox<String> filterCombo;
+    @FXML private Button sortButton;
     @FXML private Label countLabel;
     @FXML private Label nameCounter;
     @FXML private TextField nameField;
@@ -44,12 +42,14 @@ public class CharacterController {
     @FXML private Label messageLabel;
     @FXML private Button saveButton;
     @FXML private Button resetButton;
+    @FXML private Button deleteButton;
     @FXML private VBox cardsBox;
     @FXML private Label statusLabel;
 
     private CharacterManager manager;
     private Character selectedCharacter;
     private Label selectedCard;
+    private boolean sortByAttackDesc = false;
 
     private final ChangeListener<String> nameTextListener = (obs, oldVal, newVal) -> {
         updateNameCounterAndButton(newVal);
@@ -86,6 +86,7 @@ public class CharacterController {
             updateNameCounterAndButton("");
         }
 
+        updateDeleteButtonState();
         clearMessage();
         refreshList();
     }
@@ -94,6 +95,7 @@ public class CharacterController {
         this.manager = manager;
         selectedCharacter = null;
         selectedCard = null;
+        updateDeleteButtonState();
         refreshList();
     }
 
@@ -108,6 +110,19 @@ public class CharacterController {
             filterCombo.getSelectionModel().select(FILTER_ALL);
         }
         refreshList();
+    }
+
+    @FXML
+    private void handleSort() {
+        sortByAttackDesc = !sortByAttackDesc;
+        if (sortButton != null) {
+            sortButton.setText(sortByAttackDesc ? "Urut: ATK ↓" : "Urut ATK");
+        }
+        refreshList();
+        if (statusLabel != null && manager != null) {
+            String mode = sortByAttackDesc ? "Urutan: ATK tertinggi" : "Urutan: bawaan Model";
+            setSummaryText(getFilteredCharacters().size(), manager.getTotalCharacters(), mode);
+        }
     }
 
     @FXML
@@ -194,6 +209,25 @@ public class CharacterController {
         }
     }
 
+    @FXML
+    private void handleDelete() {
+        if (manager == null || selectedCharacter == null) {
+            updateDeleteButtonState();
+            return;
+        }
+
+        String targetName = selectedCharacter.getName();
+        boolean removed = manager.removeCharacter(targetName);
+        clearSelection();
+
+        if (removed) {
+            showSuccess("Dihapus: " + targetName);
+        } else {
+            showError("Karakter tidak ditemukan di Model", null);
+        }
+        refreshList();
+    }
+
     private void updateNameCounterAndButton(String rawText) {
         String text = rawText == null ? "" : rawText;
         int length = text.length();
@@ -209,6 +243,12 @@ public class CharacterController {
 
         if (saveButton != null) {
             saveButton.setDisable(text.trim().isEmpty());
+        }
+    }
+
+    private void updateDeleteButtonState() {
+        if (deleteButton != null) {
+            deleteButton.setDisable(selectedCharacter == null);
         }
     }
 
@@ -238,12 +278,22 @@ public class CharacterController {
 
         if (manager == null) {
             cardsBox.getChildren().add(createEmptyLabel("Belum ada karakter tersimpan"));
+            updateDeleteButtonState();
             setSummaryText(0, 0, "Menunggu Model");
             return;
         }
 
         int total = manager.getTotalCharacters();
-        List<Character> displayed = getFilteredCharacters();
+        List<Character> displayed = new ArrayList<>(getFilteredCharacters());
+
+        if (sortByAttackDesc) {
+            displayed.sort(Comparator.comparingInt(Character::getAttackPower).reversed());
+        }
+
+        if (selectedCharacter != null && manager.findByName(selectedCharacter.getName()) == null) {
+            selectedCharacter = null;
+        }
+        updateDeleteButtonState();
 
         if (displayed.isEmpty()) {
             String filterValue = getSelectedFilterValue();
@@ -265,6 +315,7 @@ public class CharacterController {
             }
         }
 
+        updateDeleteButtonState();
         setSummaryText(displayed.size(), total, "Siap");
     }
 
@@ -372,6 +423,7 @@ public class CharacterController {
         if (card != null) {
             card.setStyle(STYLE_CARD_SELECTED);
         }
+        updateDeleteButtonState();
     }
 
     private void clearSelection() {
@@ -380,6 +432,7 @@ public class CharacterController {
             selectedCard = null;
         }
         selectedCharacter = null;
+        updateDeleteButtonState();
     }
 
     private boolean isSameCharacter(Character a, Character b) {

@@ -71,6 +71,7 @@
             </content>
         </ScrollPane>
     </center>
+    
     <bottom>
         <HBox alignment="CENTER_LEFT" style="-fx-background-color: #dfe6e9;" BorderPane.alignment="CENTER">
             <padding>
