@@ -216,6 +216,7 @@ public class CharacterController {
             source.setStyle("-fx-border-color: #d63031; -fx-border-width: 2;");
         }
     }
+    
 
     private void showSuccess(String text) {
         messageLabel.setText(text);

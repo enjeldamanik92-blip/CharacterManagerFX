@@ -66,6 +66,7 @@ public class CharacterManager {
         return characterList.size();
     }
 
+    
     public ArrayList<Character> getAllCharacters() {
         return new ArrayList<>(characterList);
     }
